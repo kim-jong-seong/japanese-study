@@ -14,17 +14,22 @@
     --accent: #c2410c;
     --accent-soft: #fff4ec;
     --chip: #f1efe8;
+    --hit: #ffe066;
+    --hit-text: #1f2328;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #17171a; --surface: #202024; --text: #ececee; --muted: #9a9aa3;
       --line: #2f2f36; --accent: #fb923c; --accent-soft: #2a1f17; --chip: #2a2a30;
+      --hit: #facc15; --hit-text: #17171a;
     }
   }
   :root[data-theme="dark"] {
     --bg: #17171a; --surface: #202024; --text: #ececee; --muted: #9a9aa3;
     --line: #2f2f36; --accent: #fb923c; --accent-soft: #2a1f17; --chip: #2a2a30;
+      --hit: #facc15; --hit-text: #17171a;
   }
+  mark.hit { background: var(--hit); color: var(--hit-text); border-radius: 3px; padding: 0 1px; }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
@@ -184,7 +189,7 @@
   // {{일본어|히라가나|한글|뜻}} → 일본어 (한글 · 뜻)   ※ 설명 안에서는 히라가나를 생략해 간결하게
   function rich(s) {
     return esc(s).replace(/\{\{([^|}]*)\|([^|}]*)\|([^|}]*)\|([^}]*)\}\}/g, function (_, j, r, k, m) {
-      return '<span class="jt"><b class="jp-serif">' + j + '</b><small>(<i>' + k + '</i> · ' + m + ')</small></span>';
+      return '<span class="jt" data-r="' + r + '"><b class="jp-serif">' + j + '</b><small>(<i>' + k + '</i> · ' + m + ')</small></span>';
     });
   }
   // 음성: 브라우저 내장 TTS. 일본어 음성(Kyoko, Google 日本語 등)을 고른다.
@@ -348,13 +353,48 @@
     return '<div class="card"><div class="table-scroll"><table><thead><tr><th>일본어</th><th>한글</th><th>히라가나</th><th>뜻</th><th>역할</th><th>날짜</th></tr></thead><tbody>' + rows + "</tbody></table></div></div>";
   }
 
+  // 검색어가 들어 있는 글자를 형광펜(mark.hit)으로 칠한다. #태그 검색어는 카드의 "#태그" 글자에 칠해진다.
+  function highlight(root) {
+    var terms = state.q.trim().toLowerCase().split(/\s+/).filter(function (t) { return t && t !== "#"; });
+    if (!terms.length) return;
+    var re = new RegExp(terms.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|"), "gi");
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+    while ((n = walker.nextNode())) {
+      if (n.parentNode.closest("button, mark")) continue;
+      re.lastIndex = 0;
+      if (re.test(n.nodeValue)) nodes.push(n);
+    }
+    nodes.forEach(function (node) {
+      var text = node.nodeValue, frag = document.createDocumentFragment(), last = 0, m;
+      re.lastIndex = 0;
+      while ((m = re.exec(text))) {
+        if (!m[0]) { re.lastIndex++; continue; }
+        if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+        var mk = document.createElement("mark"); mk.className = "hit"; mk.textContent = m[0];
+        frag.appendChild(mk);
+        last = m.index + m[0].length;
+      }
+      if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+    // 설명 글 속 일본어는 히라가나가 화면에 안 보이므로, 읽기가 맞으면 그 일본어를 칠한다.
+    root.querySelectorAll(".jt[data-r]").forEach(function (el) {
+      var r = el.getAttribute("data-r").toLowerCase();
+      if (terms.some(function (t) { return r.indexOf(t) >= 0; })) {
+        var b = el.querySelector("b");
+        if (b && !b.querySelector("mark")) b.innerHTML = '<mark class="hit">' + b.innerHTML + "</mark>";
+      }
+    });
+  }
+
   function render() {
     renderTags();
     var list = filtered();
     var out = document.getElementById("out");
     document.body.classList.toggle("blind", state.blind);
-    if (state.view === "words") { out.innerHTML = wordsView(list); return; }
-    out.innerHTML = list.length ? list.map(card).join("") : '<div class="empty">표시할 문장이 없습니다.</div>';
+    if (state.view === "words") out.innerHTML = wordsView(list);
+    else out.innerHTML = list.length ? list.map(card).join("") : '<div class="empty">표시할 문장이 없습니다.</div>';
+    highlight(out);
   }
 
   document.querySelector(".tabs").addEventListener("click", function (e) {
