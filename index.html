@@ -157,7 +157,7 @@
       <button class="tab on" data-view="sentences">문장</button>
       <button class="tab" data-view="words">단어</button>
     </div>
-    <input type="search" id="q" placeholder="검색">
+    <input type="search" id="q" placeholder="검색  (#태그)">
     <button class="btn" id="blindBtn" title="발음·뜻을 가리고 직접 맞혀 보기">가리기</button>
     <button class="btn" id="themeBtn" title="테마 전환">◐</button>
   </header>
@@ -224,17 +224,30 @@
     if (kanji.test(tok.t) && tok.r) return "<ruby>" + esc(tok.t) + "<rt>" + esc(tok.r) + "</rt></ruby>";
     return esc(tok.t);
   }
+  // 카드 안의 모든 글자(문장·단어·문법 공식·만들기·예문·변형)를 모아 검색 대상으로 쓴다.
   function haystack(s) {
-    return [s.request, s.ko, s.meaning, JSON.stringify(s.variant || ""), (s.tags || []).join(" ")]
-      .concat((s.tokens || []).map(function (t) { return [t.t, t.r, t.k, t.m, t.pos].join(" "); }))
-      .concat((s.grammar || []).map(function (g) { return g.title + " " + g.note; }))
-      .join(" ").toLowerCase();
+    var out = [];
+    (function walk(v) {
+      if (typeof v === "string") out.push(v);
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") Object.keys(v).forEach(function (k) { if (k !== "id") walk(v[k]); });
+    })(s);
+    return out.join(" ").toLowerCase();
   }
+  // 검색어를 띄어쓰기로 나눠 모두 맞는 카드만. "#식당"처럼 #으로 시작하면 태그에서만 찾는다.
   function filtered() {
-    var q = state.q.trim().toLowerCase();
+    var terms = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return data.filter(function (s) {
       if (state.tag && (s.tags || []).indexOf(state.tag) < 0) return false;
-      return !q || haystack(s).indexOf(q) >= 0;
+      var hay = null;
+      return terms.every(function (q) {
+        if (q.charAt(0) === "#") {
+          var t = q.slice(1);
+          return !t || (s.tags || []).some(function (n) { return n.toLowerCase().indexOf(t) >= 0; });
+        }
+        if (hay === null) hay = haystack(s);
+        return hay.indexOf(q) >= 0;
+      });
     });
   }
 
