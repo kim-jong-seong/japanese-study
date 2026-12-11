@@ -58,8 +58,22 @@
   #hitCount:empty, #hitCount:empty ~ .btn { display: none; }
   mark.hit { scroll-margin: 90px; }
   mark.hit.cur { background: var(--accent); color: #fff; }
-  .onlyHits { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; }
-  .onlyHits input { margin: 0; accent-color: var(--accent); }
+  .onlyHits {
+    position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none;
+    padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--surface); color: var(--muted); font-size: 13px; white-space: nowrap;
+    cursor: pointer; user-select: none; transition: background .15s, color .15s, border-color .15s;
+  }
+  .onlyHits input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+  .onlyHits .dot {
+    width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 9px; line-height: 1;
+  }
+  .onlyHits .dot::after { content: "✓"; opacity: 0; }
+  .onlyHits.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .onlyHits.on .dot { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .onlyHits.on .dot::after { opacity: 1; }
+  .onlyHits:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .nohit { display: none !important; }
   input[type=search] {
     flex: 1 1 160px; min-width: 0; padding: 7px 12px; font: inherit; font-size: 14px;
@@ -180,7 +194,7 @@
   </header>
   <div class="searchbar">
     <input type="search" id="q" placeholder="검색  (#태그)" enterkeyhint="next">
-    <label class="onlyHits" title="검색어가 들어 있는 부분만 보기"><input type="checkbox" id="onlyHits"> 찾은 곳만</label>
+    <label class="onlyHits" title="검색어가 들어 있는 부분만 보기"><input type="checkbox" id="onlyHits"><span class="dot"></span>찾은 곳만</label>
     <span id="hitCount"></span>
     <button class="btn" id="hitPrev" title="이전 (Shift+Enter)">↑</button>
     <button class="btn" id="hitNext" title="다음 (Enter)">↓</button>
@@ -478,8 +492,10 @@
   document.getElementById("hitNext").addEventListener("click", function () { go(cur + 1); });
   var onlyBox = document.getElementById("onlyHits");
   state.only = onlyBox.checked = store("jp-onlyHits") === "1";
+  onlyBox.parentNode.classList.toggle("on", state.only);
   onlyBox.addEventListener("change", function () {
     state.only = onlyBox.checked; store("jp-onlyHits", state.only ? "1" : "0");
+    onlyBox.parentNode.classList.toggle("on", state.only);
     render(); if (state.q.trim()) go(0);
   });
   document.getElementById("hitPrev").addEventListener("click", function () { go(cur < 0 ? -1 : cur - 1); });
