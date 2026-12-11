@@ -48,6 +48,16 @@
   .tab.on { background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.08); font-weight: 600; }
   .btn { background: var(--chip); }
   .btn.on { background: var(--accent); color: #fff; }
+  .searchbar {
+    position: sticky; top: 0; z-index: 10; display: flex; gap: 6px; align-items: center;
+    margin: 0 -16px 16px; padding: 10px 16px; background: var(--bg);
+  }
+  .searchbar .btn { padding: 6px 10px; }
+  .searchbar .btn:disabled { opacity: .35; cursor: default; }
+  #hitCount { font-size: 13px; color: var(--muted); white-space: nowrap; min-width: 3.5em; text-align: center; }
+  #hitCount:empty, #hitCount:empty ~ .btn { display: none; }
+  mark.hit { scroll-margin: 90px; }
+  mark.hit.cur { background: var(--accent); color: #fff; }
   input[type=search] {
     flex: 1 1 160px; min-width: 0; padding: 7px 12px; font: inherit; font-size: 14px;
     border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text);
@@ -162,10 +172,15 @@
       <button class="tab on" data-view="sentences">문장</button>
       <button class="tab" data-view="words">단어</button>
     </div>
-    <input type="search" id="q" placeholder="검색  (#태그)">
     <button class="btn" id="blindBtn" title="발음·뜻을 가리고 직접 맞혀 보기">가리기</button>
     <button class="btn" id="themeBtn" title="테마 전환">◐</button>
   </header>
+  <div class="searchbar">
+    <input type="search" id="q" placeholder="검색  (#태그)" enterkeyhint="next">
+    <span id="hitCount"></span>
+    <button class="btn" id="hitPrev" title="이전 (Shift+Enter)">↑</button>
+    <button class="btn" id="hitNext" title="다음 (Enter)">↓</button>
+  </div>
   <div class="tags" id="tags"></div>
   <div id="out"></div>
 </div>
@@ -395,6 +410,7 @@
     if (state.view === "words") out.innerHTML = wordsView(list);
     else out.innerHTML = list.length ? list.map(card).join("") : '<div class="empty">표시할 문장이 없습니다.</div>';
     highlight(out);
+    hits = [].slice.call(out.querySelectorAll("mark.hit")); cur = -1; updateCount();
   }
 
   document.querySelector(".tabs").addEventListener("click", function (e) {
@@ -403,7 +419,33 @@
     document.querySelectorAll(".tab").forEach(function (x) { x.classList.toggle("on", x === b); });
     render();
   });
-  document.getElementById("q").addEventListener("input", function (e) { state.q = e.target.value; render(); });
+  // 검색 결과 사이를 오간다. 지금 보는 곳은 주황색(.cur), 화면 가운데로 스크롤.
+  var hits = [], cur = -1, scrollTimer = null;
+  function updateCount() {
+    var el = document.getElementById("hitCount");
+    el.textContent = !state.q.trim() ? "" : hits.length ? (cur < 0 ? hits.length + "곳" : (cur + 1) + " / " + hits.length) : "없음";
+    document.getElementById("hitPrev").disabled = document.getElementById("hitNext").disabled = hits.length < 1;
+  }
+  function go(i) {
+    if (!hits.length) return;
+    if (hits[cur]) hits[cur].classList.remove("cur");
+    cur = (i + hits.length) % hits.length;
+    hits[cur].classList.add("cur");
+    hits[cur].scrollIntoView({ block: "center", behavior: "smooth" });
+    updateCount();
+  }
+  document.getElementById("q").addEventListener("input", function (e) {
+    state.q = e.target.value; render();
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function () { go(0); }, 400);   // 타자를 멈추면 첫 결과로 이동
+  });
+  document.getElementById("q").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing) return;           // 한글·일본어 입력 중 Enter는 무시
+    e.preventDefault(); clearTimeout(scrollTimer);
+    go(cur < 0 ? 0 : cur + (e.shiftKey ? -1 : 1));
+  });
+  document.getElementById("hitNext").addEventListener("click", function () { go(cur + 1); });
+  document.getElementById("hitPrev").addEventListener("click", function () { go(cur < 0 ? -1 : cur - 1); });
   document.getElementById("tags").addEventListener("click", function (e) {
     var b = e.target.closest(".tag"); if (!b) return;
     state.tag = state.tag === b.dataset.tag ? "" : b.dataset.tag;
