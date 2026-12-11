@@ -58,6 +58,9 @@
   #hitCount:empty, #hitCount:empty ~ .btn { display: none; }
   mark.hit { scroll-margin: 90px; }
   mark.hit.cur { background: var(--accent); color: #fff; }
+  .onlyHits { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+  .onlyHits input { margin: 0; accent-color: var(--accent); }
+  .nohit { display: none !important; }
   input[type=search] {
     flex: 1 1 160px; min-width: 0; padding: 7px 12px; font: inherit; font-size: 14px;
     border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text);
@@ -177,6 +180,7 @@
   </header>
   <div class="searchbar">
     <input type="search" id="q" placeholder="검색  (#태그)" enterkeyhint="next">
+    <label class="onlyHits" title="검색어가 들어 있는 부분만 보기"><input type="checkbox" id="onlyHits"> 찾은 곳만</label>
     <span id="hitCount"></span>
     <button class="btn" id="hitPrev" title="이전 (Shift+Enter)">↑</button>
     <button class="btn" id="hitNext" title="다음 (Enter)">↓</button>
@@ -191,7 +195,7 @@
   var data = (window.SENTENCES || []).slice().sort(function (a, b) {
     return a.date === b.date ? (a.id < b.id ? 1 : -1) : (a.date < b.date ? 1 : -1);
   });
-  var state = { view: "sentences", q: "", tag: "", blind: false };
+  var state = { view: "sentences", q: "", tag: "", blind: false, only: false };
 
   function store(k, v) {
     try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
@@ -402,6 +406,31 @@
     });
   }
 
+  // "찾은 곳만": 검색어가 없는 영역을 숨긴다. 날짜·태그와 일본어 문장 한 줄은 어느 카드인지 알도록 남긴다.
+  function onlyHits(root) {
+    var words = state.q.trim().split(/\s+/).filter(function (t) { return t && t.charAt(0) !== "#"; });
+    if (!state.only || !words.length) return;   // 태그(#)만으로 찾을 때는 카드를 통째로 보여 준다
+    function has(el) { return !!(el && el.querySelector("mark.hit")); }
+    function hide(el) { el.classList.add("nohit"); }
+    function keepOnly(sel, scope) { scope.querySelectorAll(sel).forEach(function (el) { if (!has(el)) hide(el); }); }
+    root.querySelectorAll(".card[data-id]").forEach(function (c) {
+      var main = c.querySelectorAll(":scope > .hira, :scope > .kr-line, :scope > .mean");
+      if (!has(c.querySelector(":scope > .ja")) && ![].some.call(main, has)) main.forEach(hide);
+      keepOnly(".tk", c);
+      c.querySelectorAll(".gram").forEach(function (g) {
+        if (!has(g)) return hide(g);
+        if (!has(g.querySelector(".gt"))) keepOnly(".grow", g);   // 문법 이름이 맞으면 그 문법은 통째로
+      });
+      keepOnly(".variant", c);
+      keepOnly(".sec", c);
+      c.querySelectorAll(".review").forEach(hide);
+    });
+    keepOnly("tbody tr", root);
+    var table = root.querySelector("table");
+    if (table && !table.querySelector("tbody tr:not(.nohit)"))
+      table.closest(".card").outerHTML = '<div class="empty">찾은 글자가 들어 있는 단어가 없습니다. 문장 화면에서 찾아보세요.</div>';
+  }
+
   function render() {
     renderTags();
     var list = filtered();
@@ -410,7 +439,9 @@
     if (state.view === "words") out.innerHTML = wordsView(list);
     else out.innerHTML = list.length ? list.map(card).join("") : '<div class="empty">표시할 문장이 없습니다.</div>';
     highlight(out);
-    hits = [].slice.call(out.querySelectorAll("mark.hit")); cur = -1; updateCount();
+    onlyHits(out);
+    hits = [].slice.call(out.querySelectorAll("mark.hit")).filter(function (m) { return !m.closest(".nohit"); });
+    cur = -1; updateCount();
   }
 
   document.querySelector(".tabs").addEventListener("click", function (e) {
@@ -445,6 +476,12 @@
     go(cur < 0 ? 0 : cur + (e.shiftKey ? -1 : 1));
   });
   document.getElementById("hitNext").addEventListener("click", function () { go(cur + 1); });
+  var onlyBox = document.getElementById("onlyHits");
+  state.only = onlyBox.checked = store("jp-onlyHits") === "1";
+  onlyBox.addEventListener("change", function () {
+    state.only = onlyBox.checked; store("jp-onlyHits", state.only ? "1" : "0");
+    render(); if (state.q.trim()) go(0);
+  });
   document.getElementById("hitPrev").addEventListener("click", function () { go(cur < 0 ? -1 : cur - 1); });
   document.getElementById("tags").addEventListener("click", function (e) {
     var b = e.target.closest(".tag"); if (!b) return;
